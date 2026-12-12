@@ -26,8 +26,24 @@ interface SignInFormData {
   password: string;
 }
 
+const localDevEmail = process.env.EXPO_PUBLIC_LOCAL_DEV_EMAIL;
+const localDevPassword = process.env.EXPO_PUBLIC_LOCAL_DEV_PASSWORD;
+const isLocalDevApi =
+  Platform.OS === "web"
+    ? /^http:\/\/(localhost|127\.0\.0\.1):8000\/?$/.test(api.defaults.baseURL ?? "")
+    : Boolean(process.env.EXPO_PUBLIC_NATIVE_DEV_API_URL) &&
+      api.defaults.baseURL === process.env.EXPO_PUBLIC_NATIVE_DEV_API_URL;
+const localDevCredentials =
+  __DEV__ &&
+  isLocalDevApi &&
+  localDevEmail &&
+  localDevPassword
+    ? { email: localDevEmail, password: localDevPassword }
+    : undefined;
+
 export default function SignInScreen() {
   const [signInError, setSignInError] = React.useState("");
+  const [isSigningIn, setIsSigningIn] = React.useState(false);
   const navigation = useNavigation<any>();
   const {
     control,
@@ -39,8 +55,10 @@ export default function SignInScreen() {
       password: "",
     },
   });
+  const isBusy = isSubmitting || isSigningIn;
 
   const onSignIn = async (data: SignInFormData) => {
+    setIsSigningIn(true);
     setSignInError("");
     try {
       const res = await api.post("/signin/", data);
@@ -68,6 +86,8 @@ export default function SignInScreen() {
       if (!isApiError || err.response?.status !== 401) {
         Alert.alert("Sign In Failed", message);
       }
+    } finally {
+      setIsSigningIn(false);
     }
   };
 
@@ -143,17 +163,28 @@ export default function SignInScreen() {
               {signInError ? <Text style={styles.error}>{signInError}</Text> : null}
 
               <TouchableOpacity
-                style={[styles.primaryButton, isSubmitting && styles.disabledButton]}
-                onPress={handleSubmit(onSignIn)}
+                style={[styles.primaryButton, isBusy && styles.disabledButton]}
+                onPress={() => handleSubmit(onSignIn)()}
                 activeOpacity={0.86}
-                disabled={isSubmitting}
+                disabled={isBusy}
               >
-                {isSubmitting ? (
+                {isBusy ? (
                   <ActivityIndicator color="#FFFFFF" />
                 ) : (
                   <Text style={styles.primaryButtonText}>Sign in</Text>
                 )}
               </TouchableOpacity>
+
+              {localDevCredentials && (
+                <TouchableOpacity
+                  style={styles.secondaryButton}
+                  onPress={() => onSignIn(localDevCredentials)}
+                  activeOpacity={0.86}
+                  disabled={isBusy}
+                >
+                  <Text style={styles.secondaryButtonText}>Continue as local developer</Text>
+                </TouchableOpacity>
+              )}
 
               <TouchableOpacity
                 style={styles.secondaryButton}

@@ -195,7 +195,7 @@ export default function BarcodeScanner({
   return (
     <View style={styles.container}>
       <CameraView
-        style={StyleSheet.absoluteFillObject}
+          style={StyleSheet.absoluteFill}
         facing={facing}
         onBarcodeScanned={scanned ? undefined : handleBarcodeScanned}
         barcodeScannerSettings={{
@@ -346,7 +346,7 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   scanFrame: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 28,

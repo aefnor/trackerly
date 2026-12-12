@@ -1,19 +1,24 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
 import React from "react";
-import { StyleSheet, Text, TouchableOpacity } from "react-native";
+import { Platform, StyleSheet, Text, TouchableOpacity } from "react-native";
 
 export default function MainPageButton() {
   const navigation = useNavigation<any>();
 
+  if (Platform.OS !== "web" && navigation.getState()?.type === "tab") return null;
+
   return (
     <TouchableOpacity
       style={styles.button}
-      onPress={() => navigation.navigate("landing")}
+      onPress={() => {
+        if (Platform.OS !== "web" && navigation.canGoBack()) navigation.goBack();
+        else navigation.navigate("landing");
+      }}
       activeOpacity={0.86}
     >
       <Ionicons name="chevron-back" size={18} color="#168A68" />
-      <Text style={styles.text}>Back to Today</Text>
+      <Text style={styles.text}>{Platform.OS === "web" ? "Back to Today" : "Back"}</Text>
     </TouchableOpacity>
   );
 }

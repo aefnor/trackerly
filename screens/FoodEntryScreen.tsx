@@ -1,7 +1,7 @@
 import BarcodeScanner from "../components/BarcodeScanner";
 import type { Product } from "../types/openfoodfacts";
 import { Modal } from "react-native";
-import React, { useState, useRef, useCallback, memo } from "react";
+import React, { useEffect, useState, useRef, useCallback, memo } from "react";
 import {
   View,
   Text,
@@ -24,12 +24,17 @@ import { LinearGradient } from "expo-linear-gradient";
 import api from "@/axios/api";
 import AnimatedFruitBackground from "../app/AnimatedFruitBackground";
 import MainPageButton from "../components/MainPageButton";
+import VoiceMealInput from "@/components/VoiceMealInput";
+import { useNavigation, useRoute, type RouteProp } from "@react-navigation/native";
+import { type Meal } from "@/types/diary";
 
 const { width } = Dimensions.get("window");
 
 export default function FoodEntryScreen() {
+  const { params } = useRoute<RouteProp<{ "food-entry": { meal?: Meal; date?: string; mode?: "scan" | "describe" } }, "food-entry">>();
+  const navigation = useNavigation();
   // All your existing state variables
-  const [scannerVisible, setScannerVisible] = useState(false);
+  const [scannerVisible, setScannerVisible] = useState(params?.mode === "scan");
   const [foodName, setFoodName] = useState("");
   const [category, setCategory] = useState("");
   const [quantity, setQuantity] = useState("");
@@ -50,8 +55,15 @@ export default function FoodEntryScreen() {
   const [favoriteFoods, setFavoriteFoods] = useState("");
   const [minerals, setMinerals] = useState("");
   const [notes, setNotes] = useState("");
-  const [date, setDate] = useState(new Date());
+  const [date, setDate] = useState(params?.date ? new Date(params.date) : new Date());
   const [foodSentence, setFoodSentence] = useState("");
+  const [voiceEnabled, setVoiceEnabled] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    api.get<{ voice_enabled: boolean }>("/photo-estimates/status", { signal: controller.signal })
+      .then(({ data }) => setVoiceEnabled(data.voice_enabled), () => {});
+    return () => controller.abort();
+  }, []);
   const [isLoading, setIsLoading] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
   const [novaGroup, setNovaGroup] = useState("");
@@ -109,6 +121,7 @@ export default function FoodEntryScreen() {
     try {
       await api.post("/food-entry/", {
         food_name: foodName,
+        meal: params?.meal,
         category: category || undefined,
         date: date.toISOString(),
         portion_size: { amount: quantity },
@@ -139,6 +152,10 @@ export default function FoodEntryScreen() {
         offline_mode: false,
       });
 
+      if (params?.meal && navigation.canGoBack()) {
+        navigation.goBack();
+        return;
+      }
       Alert.alert("Success", `Food recorded: ${foodName}`);
       setFoodName("");
       setCategory("");
@@ -229,9 +246,9 @@ export default function FoodEntryScreen() {
         .filter(Boolean)
         .join(" ")
     );
-    setDate(
-      response.time_and_date ? new Date(response.time_and_date) : new Date()
-    );
+    if (!params?.date) {
+      setDate(response.time_and_date ? new Date(response.time_and_date) : new Date());
+    }
     setNovaGroup(response.nova_group ? String(response.nova_group) : "");
     setEcoscoreGrade(response.ecoscore_grade || "");
     setNutriscoreGrade(response.nutriscore_grade || "");
@@ -389,7 +406,7 @@ export default function FoodEntryScreen() {
     setFavoriteFoods("");
     setMinerals("");
     setNotes(product.ingredients_text || "");
-    setDate(new Date());
+    if (!params?.date) setDate(new Date());
     setNovaGroup(product.nova_group ? String(product.nova_group) : "");
     setEcoscoreGrade(product.ecoscore_grade || "");
     setNutriscoreGrade(product.nutriscore_grade || "");
@@ -443,6 +460,7 @@ export default function FoodEntryScreen() {
                 multiline
                 autoCapitalize="sentences"
               />
+              {voiceEnabled && <VoiceMealInput onTranscript={setFoodSentence} />}
               <TouchableOpacity
                 style={styles.parseButton}
                 onPress={parseFoodSentence}
@@ -726,7 +744,7 @@ export default function FoodEntryScreen() {
               </View>
               <View style={styles.formRow}>
                 <View style={styles.formField}>
-                  <Text style={styles.fieldLabel}>Energy (kcal)</Text>
+                  <Text style={styles.fieldLabel}>Calories</Text>
                   <TextInput
                     style={styles.input}
                     placeholder="e.g., 350"
@@ -739,7 +757,7 @@ export default function FoodEntryScreen() {
                   />
                 </View>
                 <View style={styles.formField}>
-                  <Text style={styles.fieldLabel}>Energy (kcal/100g)</Text>
+                  <Text style={styles.fieldLabel}>Calories (per 100 g)</Text>
                   <TextInput
                     style={styles.input}
                     placeholder="e.g., 400"
@@ -976,7 +994,7 @@ export default function FoodEntryScreen() {
                 </Text>
                 <TextInput
                   style={styles.input}
-                  placeholder="e.g., 1 serving or 200g"
+                  placeholder="e.g., 1 serving or 4 oz"
                   placeholderTextColor="#888"
                   value={quantity}
                   onChangeText={setQuantity}
