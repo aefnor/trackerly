@@ -13,7 +13,12 @@ type RecipeCard = {
   recipe_url?: string;
 };
 
-type CatalogResponse = { results?: RecipeCard[]; source?: string; canonical_url?: string };
+type CatalogResponse = {
+  results?: RecipeCard[];
+  source?: string;
+  canonical_url?: string;
+  search_note?: string | null;
+};
 type NutritionRow = { key?: string; amount?: number };
 type RecipeDetails = {
   name: string;
@@ -47,7 +52,8 @@ export default function RecipeCatalog({ onSaved }: { onSaved: () => void }) {
         params: { q: query.trim() || undefined, limit: 12 },
       });
       setResults(response.data.results ?? []);
-      if (!response.data.results?.length) setStatus("No recipes matched that search.");
+      if (response.data.search_note) setStatus(response.data.search_note);
+      else if (!response.data.results?.length) setStatus("No recipes matched that search.");
     } catch (failure) {
       setError(requestMessage(failure, "The recipe catalog could not be reached. Try again shortly."));
     } finally {
@@ -92,6 +98,7 @@ export default function RecipeCatalog({ onSaved }: { onSaved: () => void }) {
       <DiaryField label="Search recipes" value={query} onChangeText={setQuery}
         editable={!loading && !saving} returnKeyType="search" onSubmitEditing={() => void search()} />
       <DiaryButton label={loading ? "Searching…" : "Search recipes"} primary disabled={loading || !!saving} onPress={() => void search()} />
+      {status ? <Text accessibilityLiveRegion="polite" style={styles.muted}>{status}</Text> : null}
       {loading ? <ActivityIndicator /> : results.map((recipe) => (
         <View key={recipe.slug} style={styles.panel}>
           <Text style={styles.heading}>{recipe.name}</Text>
@@ -104,7 +111,6 @@ export default function RecipeCatalog({ onSaved }: { onSaved: () => void }) {
       ))}
       <Text style={styles.muted}>Check ingredients, allergens, and serving sizes yourself before using a recipe. Catalog suggestions are general food ideas, not medical advice.</Text>
       {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-      {status ? <Text accessibilityLiveRegion="polite" style={styles.muted}>{status}</Text> : null}
     </View>
   );
 }
