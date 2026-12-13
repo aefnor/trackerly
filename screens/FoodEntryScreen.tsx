@@ -25,6 +25,11 @@ import api from "@/axios/api";
 import AnimatedFruitBackground from "../app/AnimatedFruitBackground";
 import MainPageButton from "../components/MainPageButton";
 import VoiceMealInput from "@/components/VoiceMealInput";
+import {
+  isAppleModelAvailable,
+  parseMealOnDevice,
+  type ParsedMeal,
+} from "@/modules/trackerly-food-parser/src";
 import { useNavigation, useRoute, type RouteProp } from "@react-navigation/native";
 import { type Meal } from "@/types/diary";
 
@@ -282,16 +287,57 @@ export default function FoodEntryScreen() {
     }
 
     setIsLoading(true);
+    let onDeviceMeal: ParsedMeal | null = null;
     try {
-      let res = await api.post("/analyze-food-sentence/", {
-        sentence: foodSentence,
+      if (Platform.OS === "ios") {
+        try {
+          if (await isAppleModelAvailable()) {
+            onDeviceMeal = await parseMealOnDevice(foodSentence);
+          }
+        } catch {
+          // Fall back to Trackerly's parser if the on-device model is unavailable.
+        }
+      }
+
+      const normalizedMeal = onDeviceMeal
+        ? `${onDeviceMeal.portionAmount !== "1" || onDeviceMeal.portionUnit !== "serving"
+          ? `${onDeviceMeal.portionAmount} ${onDeviceMeal.portionUnit} `
+          : ""}${onDeviceMeal.foodName}`
+        : foodSentence;
+      const res = await api.post("/analyze-food-sentence/", {
+        sentence: onDeviceMeal ? `I had ${normalizedMeal}` : normalizedMeal,
       });
       console.log(res.data.food_name_list_response);
-      const data = res.data.food_name_list_response;
+      const data = onDeviceMeal
+        ? {
+            ...res.data.food_name_list_response,
+            food_name: onDeviceMeal.foodName,
+            category: onDeviceMeal.category,
+            portion_size: {
+              amount: onDeviceMeal.portionAmount,
+              unit: onDeviceMeal.portionUnit,
+            },
+          }
+        : res.data.food_name_list_response;
       handleApiResponse(data);
     } catch (error) {
       console.error("Error parsing food sentence:", error);
-      Alert.alert("Error", "Failed to analyze food. Please try again.");
+      if (onDeviceMeal) {
+        handleApiResponse({
+          food_name: onDeviceMeal.foodName,
+          category: onDeviceMeal.category,
+          portion_size: {
+            amount: onDeviceMeal.portionAmount,
+            unit: onDeviceMeal.portionUnit,
+          },
+        });
+        Alert.alert(
+          "Food parsed on device",
+          "Nutrition estimates are unavailable right now. Add or update them before saving.",
+        );
+      } else {
+        Alert.alert("Error", "Failed to analyze food. Please try again.");
+      }
     } finally {
       setIsLoading(false);
     }
@@ -451,6 +497,11 @@ export default function FoodEntryScreen() {
                 <Text style={styles.aiIcon}>NL</Text>
                 <Text style={styles.aiTitle}>Natural language entry</Text>
               </View>
+              {Platform.OS === "ios" && (
+                <Text style={styles.pageSubtitle}>
+                  Apple Intelligence parses your meal on supported devices. Nutrition values are estimates for you to review.
+                </Text>
+              )}
               <TextInput
                 style={styles.sentenceInput}
                 placeholder="I had a large iced dirty chai from Cartel Coffee Co with whole milk"
