@@ -18,6 +18,7 @@ import {
   Keyboard,
   Pressable,
   Image,
+  type ScrollViewInstance,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 // import { BlurView } from "expo-blur";
@@ -71,6 +72,8 @@ export default function FoodEntryScreen() {
   }, []);
   const [isLoading, setIsLoading] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
+  const [parseNotice, setParseNotice] = useState("");
+  const [foodFormTop, setFoodFormTop] = useState(0);
   const [novaGroup, setNovaGroup] = useState("");
   const [ecoscoreGrade, setEcoscoreGrade] = useState("");
   const [nutriscoreGrade, setNutriscoreGrade] = useState("");
@@ -102,6 +105,15 @@ export default function FoodEntryScreen() {
   const [sodium100g, setSodium100g] = useState("");
 
   const fadeAnim = useRef(new Animated.Value(0)).current;
+  const scrollRef = useRef<ScrollViewInstance | null>(null);
+
+  const revealParsedFood = (notice: string) => {
+    setParseNotice(notice);
+    Keyboard.dismiss();
+    requestAnimationFrame(() => {
+      scrollRef.current?.scrollTo({ y: Math.max(0, foodFormTop - 16), animated: true });
+    });
+  };
 
   // Direct handlers for each input
   // ...existing code...
@@ -287,6 +299,7 @@ export default function FoodEntryScreen() {
     }
 
     setIsLoading(true);
+    setParseNotice("");
     let onDeviceMeal: ParsedMeal | null = null;
     try {
       if (Platform.OS === "ios") {
@@ -320,6 +333,9 @@ export default function FoodEntryScreen() {
           }
         : res.data.food_name_list_response;
       handleApiResponse(data);
+      revealParsedFood(onDeviceMeal
+        ? "Parsed on this iPhone. Review the food and nutrition below."
+        : "Meal details are ready below. Review them before saving.");
     } catch (error) {
       console.error("Error parsing food sentence:", error);
       if (onDeviceMeal) {
@@ -331,6 +347,7 @@ export default function FoodEntryScreen() {
             unit: onDeviceMeal.portionUnit,
           },
         });
+        revealParsedFood("Parsed on this iPhone. Add nutrition values before saving.");
         Alert.alert(
           "Food parsed on device",
           "Nutrition estimates are unavailable right now. Add or update them before saving.",
@@ -478,6 +495,7 @@ export default function FoodEntryScreen() {
             style={styles.keyboardView}
           >
             <ScrollView
+              ref={scrollRef}
               contentContainerStyle={styles.scrollContent}
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
@@ -513,6 +531,8 @@ export default function FoodEntryScreen() {
               />
               {voiceEnabled && <VoiceMealInput onTranscript={setFoodSentence} />}
               <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityState={{ disabled: isLoading, busy: isLoading }}
                 style={styles.parseButton}
                 onPress={parseFoodSentence}
                 activeOpacity={0.86}
@@ -523,7 +543,10 @@ export default function FoodEntryScreen() {
                   style={styles.parseButtonGradient}
                 >
                   {isLoading ? (
-                    <ActivityIndicator color="#FFFFFF" />
+                    <View style={styles.parseLoading}>
+                      <ActivityIndicator color="#FFFFFF" />
+                      <Text style={styles.parseButtonText}>Parsing meal…</Text>
+                    </View>
                   ) : (
                     <Text style={styles.parseButtonText}>
                       Fill form from sentence
@@ -531,6 +554,11 @@ export default function FoodEntryScreen() {
                   )}
                 </LinearGradient>
               </TouchableOpacity>
+              {parseNotice ? (
+                <Text accessibilityRole="text" style={[styles.pageSubtitle, styles.parseNotice]}>
+                  {parseNotice}
+                </Text>
+              ) : null}
             </View>
 
             {/* Barcode Scanner Button */}
@@ -1017,7 +1045,10 @@ export default function FoodEntryScreen() {
             )}
 
             {/* Basic Information */}
-            <View style={styles.formSection}>
+            <View
+              style={styles.formSection}
+              onLayout={(event) => setFoodFormTop(event.nativeEvent.layout.y)}
+            >
               <View style={styles.sectionHeader}>
                 <Text style={styles.sectionIcon}>🍽️</Text>
                 <Text style={styles.sectionTitle}>Basic Information</Text>
@@ -1465,6 +1496,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#D9E8DF",
   },
+  parseNotice: {
+    color: "#176345",
+    fontWeight: "700",
+  },
   aiHeader: {
     flexDirection: "row",
     alignItems: "center",
@@ -1507,6 +1542,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     minHeight: 50,
+  },
+  parseLoading: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
   },
   parseButtonText: {
     color: "#FFFFFF",
