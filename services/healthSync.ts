@@ -9,6 +9,7 @@ const IOS_TYPES = [
   "HKQuantityTypeIdentifierActiveEnergyBurned",
   "HKQuantityTypeIdentifierAppleExerciseTime",
   "HKQuantityTypeIdentifierBodyMass",
+  "HKWorkoutTypeIdentifier",
 ] as const;
 const ANDROID_READ_PERMISSIONS = [
   { accessType: "read", recordType: "Steps" },
@@ -28,6 +29,20 @@ export type HealthDailySummary = {
 };
 
 export type HealthPlatform = "ios" | "android";
+export type HealthWorkout = {
+  workout_id: string;
+  activity_type: string;
+  start_at: string;
+  end_at: string;
+  duration_seconds: number;
+  active_energy_kcal: number | null;
+  distance_m: number | null;
+  source_name: string | null;
+  platform?: HealthPlatform;
+  updated_at?: string;
+};
+
+let workoutChangeSubscription: { remove: () => boolean } | undefined;
 
 export function getHealthPlatform(): HealthPlatform | null {
   return Platform.OS === "ios" || Platform.OS === "android" ? Platform.OS : null;
@@ -108,6 +123,31 @@ async function readAppleHealth(days: number) {
   return [...summaries.values()].sort((a, b) => a.day.localeCompare(b.day));
 }
 
+async function readAppleWorkouts(days: number): Promise<HealthWorkout[]> {
+  const health = await import("@kingstinct/react-native-healthkit");
+  const { start, end } = getDateWindow(days);
+  const rows = await health.queryWorkoutSamples({
+    filter: { date: { startDate: start, endDate: end } },
+    limit: 500,
+    ascending: false,
+  });
+  return rows.map((workout) => {
+    const activityType = Object.entries(health.WorkoutActivityType)
+      .find(([key, value]) => Number.isNaN(Number(key)) && value === workout.workoutActivityType)?.[0]
+      ?? "other";
+    return {
+      workout_id: workout.uuid,
+      activity_type: activityType,
+      start_at: workout.startDate.toISOString(),
+      end_at: workout.endDate.toISOString(),
+      duration_seconds: workout.duration.quantity,
+      active_energy_kcal: workout.totalEnergyBurned?.quantity ?? null,
+      distance_m: workout.totalDistance?.quantity ?? null,
+      source_name: workout.sourceRevision.source.name ?? null,
+    };
+  });
+}
+
 async function readAndroidHealth(days: number) {
   const health = await import("react-native-health-connect");
   if (!(await health.initialize())) {
@@ -157,6 +197,10 @@ export async function readAndUploadHealth(days = 30) {
     ? await readAppleHealth(days)
     : await readAndroidHealth(days);
   await api.put("/health-sync/daily/", { platform, summaries });
+  if (platform === "ios") {
+    const workouts = await readAppleWorkouts(days);
+    await api.put("/health-sync/workouts/", { platform, workouts });
+  }
   return summaries;
 }
 
@@ -166,7 +210,7 @@ export async function connectHealth(userId: number) {
     if (!(await health.isHealthDataAvailableAsync())) {
       throw new Error("Apple Health is not available on this device.");
     }
-    await health.requestAuthorization({ toRead: IOS_TYPES });
+    await requestAppleHealthPermissions();
     await health.configureBackgroundTypes([...IOS_TYPES], health.UpdateFrequency.hourly);
   } else if (Platform.OS === "android") {
     const health = await import("react-native-health-connect");
@@ -189,8 +233,15 @@ export async function connectHealth(userId: number) {
   }
 
   await AsyncStorage.setItem(ENABLED_USER_KEY, String(userId));
+  await ensureWorkoutObserver();
   const BackgroundTask = await import("expo-background-task");
   await BackgroundTask.registerTaskAsync("trackerly-health-sync", { minimumInterval: 360 });
+}
+
+export async function requestAppleHealthPermissions() {
+  if (Platform.OS !== "ios") return;
+  const health = await import("@kingstinct/react-native-healthkit");
+  await health.requestAuthorization({ toRead: IOS_TYPES });
 }
 
 export async function disconnectHealth(platform: HealthPlatform, deleteServerData = true) {
@@ -223,7 +274,28 @@ export async function pauseHealthSync() {
 }
 
 export function observeHealthAppResume() {
-  return AppState.addEventListener("change", (state) => {
-    if (state === "active") void syncHealthIfEnabled().catch(() => {});
+  const appStateSubscription = AppState.addEventListener("change", (state) => {
+    if (state === "active") {
+      void ensureWorkoutObserver();
+      void syncHealthIfEnabled().catch(() => {});
+    }
   });
+  void ensureWorkoutObserver();
+  return {
+    remove: () => {
+      appStateSubscription.remove();
+      workoutChangeSubscription?.remove();
+      workoutChangeSubscription = undefined;
+    },
+  };
+}
+
+async function ensureWorkoutObserver() {
+  if (Platform.OS !== "ios" || workoutChangeSubscription) return;
+  if (!(await AsyncStorage.getItem(ENABLED_USER_KEY))) return;
+  const health = await import("@kingstinct/react-native-healthkit");
+  workoutChangeSubscription = health.subscribeToChanges(
+    "HKWorkoutTypeIdentifier",
+    () => void syncHealthIfEnabled().catch(() => {}),
+  );
 }

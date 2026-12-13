@@ -10,7 +10,9 @@ import {
   getHealthPlatform,
   healthSyncIsEnabledFor,
   readAndUploadHealth,
+  requestAppleHealthPermissions,
   type HealthDailySummary,
+  type HealthWorkout,
 } from "@/services/healthSync";
 
 type HealthSummaryResponse = HealthDailySummary[];
@@ -19,6 +21,7 @@ const healthStyles = StyleSheet.create({
   list: { gap: 12 },
   item: { paddingVertical: 8, borderTopWidth: 1, borderTopColor: "#dce5dc" },
   value: { marginTop: 2, color: "#21382a", fontSize: 14, fontWeight: "600" },
+  workout: { paddingVertical: 10, borderTopWidth: 1, borderTopColor: "#dce5dc" },
 });
 
 function friendlyError(error: unknown) {
@@ -34,11 +37,21 @@ function pounds(kilograms: number) {
   return `${(kilograms * 2.2046226218).toFixed(1)} lb`;
 }
 
+function workoutLabel(activityType: string) {
+  return activityType.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (letter) => letter.toUpperCase());
+}
+
+function workoutDate(value: string) {
+  return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
+    .format(new Date(value));
+}
+
 export default function HealthSyncCard({ userId }: { userId: number }) {
   const platform = getHealthPlatform();
   const platformName = Platform.OS === "ios" ? "Apple Health" : "Health Connect";
   const [connected, setConnected] = useState(false);
   const [summaries, setSummaries] = useState<HealthDailySummary[]>([]);
+  const [workouts, setWorkouts] = useState<HealthWorkout[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -53,6 +66,18 @@ export default function HealthSyncCard({ userId }: { userId: number }) {
       setSummaries(data.slice(0, 7));
     } catch {
       setSummaries([]);
+    }
+    if (platform === "ios" && isEnabled) {
+      try {
+        const { data } = await api.get<HealthWorkout[]>("/health-sync/workouts/", {
+          params: { platform, limit: 5 },
+        });
+        setWorkouts(data);
+      } catch {
+        setWorkouts([]);
+      }
+    } else {
+      setWorkouts([]);
     }
   }, [platform, userId]);
 
@@ -69,7 +94,7 @@ export default function HealthSyncCard({ userId }: { userId: number }) {
       await connectHealth(userId);
       setConnected(true);
       await readAndUploadHealth(30);
-      setNotice("Health is connected. Daily summaries are syncing to your Trackerly account.");
+      setNotice("Apple Health and completed workouts are syncing to your Trackerly account.");
       await refresh();
     } catch (failure) {
       if (await healthSyncIsEnabledFor(userId)) {
@@ -88,6 +113,7 @@ export default function HealthSyncCard({ userId }: { userId: number }) {
     setError("");
     setNotice("");
     try {
+      await requestAppleHealthPermissions();
       await readAndUploadHealth(30);
       setNotice("Health data synced.");
       await refresh();
@@ -107,7 +133,7 @@ export default function HealthSyncCard({ userId }: { userId: number }) {
       await disconnectHealth(platform);
       setConnected(false);
       setSummaries([]);
-      setNotice("Health sync is off. Imported summaries were deleted from Trackerly.");
+      setNotice("Health sync is off. Imported summaries and workouts were deleted from Trackerly.");
     } catch (failure) {
       setError(friendlyError(failure));
     } finally {
@@ -126,7 +152,7 @@ export default function HealthSyncCard({ userId }: { userId: number }) {
       ) : (
         <>
           <Text style={styles.muted}>
-            Sync daily totals for steps, active energy, exercise time, and weight to your Trackerly account.
+            Sync daily totals and completed workouts to your Trackerly account. Workouts include activity type, duration, calories, and distance when available.
             You choose what {platformName} shares. Disconnecting stops syncing and deletes imported summaries from Trackerly;
             turn off Trackerly in {platformName} settings to revoke device access too.
           </Text>
@@ -152,6 +178,24 @@ export default function HealthSyncCard({ userId }: { userId: number }) {
                   {item.active_energy_kcal != null && <Text style={healthStyles.value}>{Math.round(item.active_energy_kcal)} active Cal</Text>}
                   {item.exercise_minutes != null && <Text style={healthStyles.value}>{Math.round(item.exercise_minutes)} min exercise</Text>}
                   {item.weight_kg != null && <Text style={healthStyles.value}>{pounds(item.weight_kg)}</Text>}
+                </View>
+              ))}
+            </View>
+          )}
+          {workouts.length > 0 && (
+            <View style={healthStyles.list}>
+              <Text style={styles.heading}>Recent workouts</Text>
+              {workouts.map((workout) => (
+                <View key={`${workout.platform}-${workout.workout_id}`} style={healthStyles.workout}>
+                  <Text style={healthStyles.value}>{workoutLabel(workout.activity_type)}</Text>
+                  <Text style={styles.muted}>{workoutDate(workout.start_at)}</Text>
+                  <Text style={healthStyles.value}>
+                    {Math.round(workout.duration_seconds / 60)} min
+                    {workout.active_energy_kcal != null ? ` · ${Math.round(workout.active_energy_kcal)} Cal` : ""}
+                    {workout.distance_m != null && workout.distance_m > 0
+                      ? ` · ${(workout.distance_m / 1609.344).toFixed(2)} mi`
+                      : ""}
+                  </Text>
                 </View>
               ))}
             </View>

@@ -64,7 +64,7 @@
       [
         "@kingstinct/react-native-healthkit",
         {
-          "NSHealthShareUsageDescription": "Trackerly reads your steps, active energy, exercise time, and weight to show daily health summaries with your nutrition progress. If you connect Health, daily totals are synced to your Trackerly account.",
+          "NSHealthShareUsageDescription": "Trackerly reads your steps, active energy, exercise time, weight, and completed workouts to show your health and activity history. If you connect Health, daily totals and workout details are synced to your Trackerly account.",
           "background": true
         }
       ],
