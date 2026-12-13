@@ -83,8 +83,16 @@
 .tracker-web-navigation__item.is-active { background: #365443; }
 
 .tracker-web-content { min-width: 0; min-height: 100vh; }
+.tracker-web-content, .tracker-dashboard--page { width: 100%; }
 .tracker-web-content > * { min-height: 100vh; }
-.tracker-dashboard--page { display: block; min-height: 100vh; overflow: visible; }
+.tracker-dashboard.tracker-dashboard--page {
+  display: block;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  min-width: 0;
+  min-height: 100vh;
+  overflow: visible;
+}
 
 .tracker-dashboard {
   --ink: #21382a;

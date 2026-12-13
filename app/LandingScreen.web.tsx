@@ -3,7 +3,6 @@ import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 
 import api from "@/axios/api";
-import "@/components/food-dashboard.css";
 import { dayBounds } from "@/types/diary";
 
 type FoodEntry = {

@@ -27,8 +27,14 @@
       },
       "permissions": [
         "android.permission.CAMERA",
-        "android.permission.RECORD_AUDIO"
-      ]
+        "android.permission.RECORD_AUDIO",
+        "android.permission.health.READ_STEPS",
+        "android.permission.health.READ_ACTIVE_CALORIES_BURNED",
+        "android.permission.health.READ_EXERCISE",
+        "android.permission.health.READ_WEIGHT",
+        "android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND"
+      ],
+      "package": "xyz.austinefnor.trackerly"
     },
     "web": {
       "bundler": "metro",
@@ -39,6 +45,7 @@
       "expo-router",
       "expo-font",
       "expo-web-browser",
+      "expo-background-task",
       [
         "expo-notifications",
         {
@@ -52,6 +59,22 @@
           "cameraPermission": "Allow $(PRODUCT_NAME) to access your camera",
           "microphonePermission": "Allow $(PRODUCT_NAME) to access your microphone",
           "recordAudioAndroid": true
+        }
+      ],
+      [
+        "@kingstinct/react-native-healthkit",
+        {
+          "NSHealthShareUsageDescription": "Trackerly reads your steps, active energy, exercise time, and weight to show daily health summaries with your nutrition progress. If you connect Health, daily totals are synced to your Trackerly account.",
+          "background": true
+        }
+      ],
+      "react-native-health-connect",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "minSdkVersion": 26
+          }
         }
       ]
     ],

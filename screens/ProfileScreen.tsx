@@ -6,8 +6,10 @@ import api from "@/axios/api";
 import { DiaryButton, diaryStyles as styles, requestMessage } from "@/components/DiaryControls";
 import MainPageButton from "@/components/MainPageButton";
 import { clearScheduledReminders } from "@/services/reminders";
+import HealthSyncCard from "@/components/HealthSyncCard";
+import { pauseHealthSync } from "@/services/healthSync";
 
-type Profile = { username: string; email: string; first_name: string; last_name: string };
+type Profile = { id: number; username: string; email: string; first_name: string; last_name: string };
 
 export default function ProfileScreen() {
   const navigation = useNavigation<any>();
@@ -37,6 +39,7 @@ export default function ProfileScreen() {
     try {
       await AsyncStorage.removeItem("token");
       await clearScheduledReminders().catch(() => {});
+      await pauseHealthSync().catch(() => {});
       if (Platform.OS === "web") navigation.replace("signin");
       else navigation.reset({ index: 0, routes: [{ name: "signin" }] });
     } catch {
@@ -62,6 +65,7 @@ export default function ProfileScreen() {
           </View>
         </View>
       )}
+      {profile && <HealthSyncCard userId={profile.id} />}
       <View style={styles.panel}>
         <Text accessibilityRole="header" style={styles.heading}>Account</Text>
         <View style={styles.actions}>
