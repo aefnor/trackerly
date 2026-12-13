@@ -42,7 +42,11 @@ export type HealthWorkout = {
   updated_at?: string;
 };
 
-let workoutChangeSubscription: { remove: () => boolean } | undefined;
+let healthChangeSubscriptions: { remove: () => boolean }[] = [];
+let settingUpHealthObservers: Promise<void> | undefined;
+let healthSyncTimer: ReturnType<typeof setTimeout> | undefined;
+let activeHealthSync: Promise<void> | undefined;
+let syncAgainAfterCurrentRun = false;
 
 export function getHealthPlatform(): HealthPlatform | null {
   return Platform.OS === "ios" || Platform.OS === "android" ? Platform.OS : null;
@@ -233,9 +237,8 @@ export async function connectHealth(userId: number) {
   }
 
   await AsyncStorage.setItem(ENABLED_USER_KEY, String(userId));
-  await ensureWorkoutObserver();
-  const BackgroundTask = await import("expo-background-task");
-  await BackgroundTask.registerTaskAsync("trackerly-health-sync", { minimumInterval: 360 });
+  await ensureHealthObservers();
+  await ensureBackgroundHealthTask();
 }
 
 export async function requestAppleHealthPermissions() {
@@ -245,14 +248,16 @@ export async function requestAppleHealthPermissions() {
 }
 
 export async function disconnectHealth(platform: HealthPlatform, deleteServerData = true) {
-  if (deleteServerData) await api.delete(`/health-sync/${platform}/`);
+  stopHealthObservers();
   await AsyncStorage.removeItem(ENABLED_USER_KEY);
+  if (activeHealthSync) await activeHealthSync.catch(() => {});
   const BackgroundTask = await import("expo-background-task");
   await BackgroundTask.unregisterTaskAsync("trackerly-health-sync").catch(() => {});
   if (platform === "ios") {
     const health = await import("@kingstinct/react-native-healthkit");
-    await health.disableAllBackgroundDelivery();
+    await health.disableAllBackgroundDelivery().catch(() => {});
   }
+  if (deleteServerData) await api.delete(`/health-sync/${platform}/`);
 }
 
 export async function healthSyncIsEnabledFor(userId: number) {
@@ -261,10 +266,29 @@ export async function healthSyncIsEnabledFor(userId: number) {
 
 export async function syncHealthIfEnabled() {
   if (Platform.OS === "web") return;
-  const token = await AsyncStorage.getItem("token");
-  const localUserId = await AsyncStorage.getItem(ENABLED_USER_KEY);
-  if (!token || !localUserId) return;
-  await readAndUploadHealth(7);
+  if (activeHealthSync) {
+    syncAgainAfterCurrentRun = true;
+    return activeHealthSync;
+  }
+
+  const run = async () => {
+    do {
+      syncAgainAfterCurrentRun = false;
+      const [token, localUserId] = await Promise.all([
+        AsyncStorage.getItem("token"),
+        AsyncStorage.getItem(ENABLED_USER_KEY),
+      ]);
+      if (!token || !localUserId) return;
+      await readAndUploadHealth(30);
+    } while (syncAgainAfterCurrentRun);
+  };
+  const sync = run();
+  activeHealthSync = sync;
+  try {
+    await sync;
+  } finally {
+    if (activeHealthSync === sync) activeHealthSync = undefined;
+  }
 }
 
 export async function pauseHealthSync() {
@@ -276,26 +300,66 @@ export async function pauseHealthSync() {
 export function observeHealthAppResume() {
   const appStateSubscription = AppState.addEventListener("change", (state) => {
     if (state === "active") {
-      void ensureWorkoutObserver();
+      void ensureHealthObservers();
+      void ensureBackgroundHealthTask().catch(() => {});
       void syncHealthIfEnabled().catch(() => {});
     }
   });
-  void ensureWorkoutObserver();
+  void ensureHealthObservers();
   return {
     remove: () => {
       appStateSubscription.remove();
-      workoutChangeSubscription?.remove();
-      workoutChangeSubscription = undefined;
+      stopHealthObservers();
     },
   };
 }
 
-async function ensureWorkoutObserver() {
-  if (Platform.OS !== "ios" || workoutChangeSubscription) return;
-  if (!(await AsyncStorage.getItem(ENABLED_USER_KEY))) return;
-  const health = await import("@kingstinct/react-native-healthkit");
-  workoutChangeSubscription = health.subscribeToChanges(
-    "HKWorkoutTypeIdentifier",
-    () => void syncHealthIfEnabled().catch(() => {}),
-  );
+export async function initializeHealthAutoSync() {
+  if (Platform.OS === "web") return;
+  await ensureHealthObservers();
+  await ensureBackgroundHealthTask();
+  await syncHealthIfEnabled();
+}
+
+async function ensureHealthObservers() {
+  if (Platform.OS !== "ios" || healthChangeSubscriptions.length > 0) return;
+  if (!settingUpHealthObservers) {
+    settingUpHealthObservers = (async () => {
+      if (!(await AsyncStorage.getItem(ENABLED_USER_KEY))) return;
+      const health = await import("@kingstinct/react-native-healthkit");
+      await health.configureBackgroundTypes([...IOS_TYPES], health.UpdateFrequency.hourly).catch(() => false);
+      healthChangeSubscriptions = IOS_TYPES.map((typeIdentifier) =>
+        health.subscribeToChanges(typeIdentifier, scheduleHealthSync),
+      );
+    })().finally(() => {
+      settingUpHealthObservers = undefined;
+    });
+  }
+  await settingUpHealthObservers;
+}
+
+async function ensureBackgroundHealthTask() {
+  if (Platform.OS === "web") return;
+  const [token, localUserId] = await Promise.all([
+    AsyncStorage.getItem("token"),
+    AsyncStorage.getItem(ENABLED_USER_KEY),
+  ]);
+  if (!token || !localUserId) return;
+  const BackgroundTask = await import("expo-background-task");
+  await BackgroundTask.registerTaskAsync("trackerly-health-sync", { minimumInterval: 360 });
+}
+
+function scheduleHealthSync() {
+  if (healthSyncTimer) clearTimeout(healthSyncTimer);
+  healthSyncTimer = setTimeout(() => {
+    healthSyncTimer = undefined;
+    void syncHealthIfEnabled().catch(() => {});
+  }, 1500);
+}
+
+function stopHealthObservers() {
+  if (healthSyncTimer) clearTimeout(healthSyncTimer);
+  healthSyncTimer = undefined;
+  healthChangeSubscriptions.forEach((subscription) => subscription.remove());
+  healthChangeSubscriptions = [];
 }

@@ -1,7 +1,7 @@
 import * as BackgroundTask from "expo-background-task";
 import * as TaskManager from "expo-task-manager";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { readAndUploadHealth } from "@/services/healthSync";
+import { syncHealthIfEnabled } from "@/services/healthSync";
 
 export const HEALTH_SYNC_TASK = "trackerly-health-sync";
 
@@ -11,7 +11,7 @@ TaskManager.defineTask(HEALTH_SYNC_TASK, async () => {
   if (!userId || !token) return BackgroundTask.BackgroundTaskResult.Success;
 
   try {
-    await readAndUploadHealth(7);
+    await syncHealthIfEnabled();
     return BackgroundTask.BackgroundTaskResult.Success;
   } catch {
     return BackgroundTask.BackgroundTaskResult.Failed;

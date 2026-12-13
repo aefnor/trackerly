@@ -19,7 +19,7 @@ import PlansScreen from "@/app/plans";
 import RemindersScreen from "@/app/reminders";
 import WebNavigation from "@/components/WebNavigation";
 import "@/services/healthSyncTask";
-import { observeHealthAppResume, syncHealthIfEnabled } from "@/services/healthSync";
+import { initializeHealthAutoSync, observeHealthAppResume } from "@/services/healthSync";
 
 export const navigationRef = createNavigationContainerRef<ParamListBase>();
 const Stack = createNativeStackNavigator();
@@ -80,7 +80,7 @@ function Screens({ web, bottomInset = 0 }: { web: boolean; bottomInset?: number 
 function NativeFrame() {
   const { top, left, right, bottom } = useSafeAreaInsets();
   useEffect(() => {
-    void syncHealthIfEnabled().catch(() => {});
+    void initializeHealthAutoSync().catch(() => {});
     const subscription = observeHealthAppResume();
     return () => subscription.remove();
   }, []);
