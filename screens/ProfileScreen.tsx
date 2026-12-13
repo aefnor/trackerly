@@ -1,6 +1,6 @@
 ﻿import { useCallback, useState } from "react";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
-import { ActivityIndicator, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, Platform, ScrollView, Text, View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import api from "@/axios/api";
 import { DiaryButton, diaryStyles as styles, requestMessage } from "@/components/DiaryControls";
@@ -37,7 +37,8 @@ export default function ProfileScreen() {
     try {
       await AsyncStorage.removeItem("token");
       await clearScheduledReminders().catch(() => {});
-      navigation.reset({ index: 0, routes: [{ name: "signin" }] });
+      if (Platform.OS === "web") navigation.replace("signin");
+      else navigation.reset({ index: 0, routes: [{ name: "signin" }] });
     } catch {
       setSignOutError("Couldn’t sign out. Try again.");
       setSigningOut(false);

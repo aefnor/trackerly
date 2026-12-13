@@ -63,7 +63,8 @@ export default function SignInScreen() {
     try {
       const res = await api.post("/signin/", data);
       await AsyncStorage.setItem("token", res.data.token);
-      navigation.reset({ index: 0, routes: [{ name: "landing" }] });
+      if (Platform.OS === "web") navigation.replace("landing");
+      else navigation.reset({ index: 0, routes: [{ name: "landing" }] });
     } catch (err) {
       let message = "Unable to sign in. Please try again.";
       const isApiError = isAxiosError(err);

@@ -1,5 +1,6 @@
 ﻿import { createNativeStackNavigator } from "@react-navigation/native-stack";
-import { createNavigationContainerRef, NavigationContainer } from "@react-navigation/native";
+import { createNavigationContainerRef, NavigationContainer, type LinkingOptions, type ParamListBase } from "@react-navigation/native";
+import { useCallback, useState } from "react";
 import { Platform, StatusBar, StyleSheet, View } from "react-native";
 import { SafeAreaProvider, initialWindowMetrics, useSafeAreaInsets } from "react-native-safe-area-context";
 import MobileTabs from "@/components/MobileTabs";
@@ -16,9 +17,30 @@ import LandingScreen from "./LandingScreen";
 import ProgressScreen from "./progress";
 import PlansScreen from "./plans";
 import RemindersScreen from "./reminders";
+import WebNavigation from "@/components/WebNavigation";
 
-export const navigationRef = createNavigationContainerRef();
+export const navigationRef = createNavigationContainerRef<ParamListBase>();
 const Stack = createNativeStackNavigator();
+
+const webLinking: LinkingOptions<any> = {
+  prefixes: [],
+  config: {
+    screens: {
+      index: "",
+      landing: "today",
+      agenda: "agenda",
+      progress: "progress",
+      plans: "plans",
+      reminders: "reminders",
+      profile: "profile",
+      editprofile: "editprofile",
+      "food-entry": "food-entry",
+      ScanScreen: "scan",
+      signin: "signin",
+      signup: "signup",
+    },
+  },
+};
 
 export function navigate(name: string, params?: object) {
   if (navigationRef.isReady()) {
@@ -65,13 +87,35 @@ function NativeFrame() {
 
 export default function RootLayout() {
   if (Platform.OS === "web") {
-    return <NavigationContainer ref={navigationRef}><Screens web /></NavigationContainer>;
+    return <WebLayout />;
   }
 
   return (
     <SafeAreaProvider initialMetrics={initialWindowMetrics} style={styles.frame}>
       <NavigationContainer ref={navigationRef}><NativeFrame /></NavigationContainer>
     </SafeAreaProvider>
+  );
+}
+
+function WebLayout() {
+  const [currentRoute, setCurrentRoute] = useState("index");
+  const updateCurrentRoute = useCallback(() => {
+    setCurrentRoute(navigationRef.getCurrentRoute()?.name ?? "index");
+  }, []);
+  const publicRoute = currentRoute === "index" || currentRoute === "signin" || currentRoute === "signup";
+
+  return (
+    <NavigationContainer
+      ref={navigationRef}
+      linking={webLinking}
+      onReady={updateCurrentRoute}
+      onStateChange={updateCurrentRoute}
+    >
+      <div className={`tracker-web-shell${publicRoute ? " tracker-web-shell--public" : ""}`}>
+        {!publicRoute && <WebNavigation currentRoute={currentRoute} />}
+        <div className="tracker-web-content"><Screens web /></div>
+      </div>
+    </NavigationContainer>
   );
 }
 

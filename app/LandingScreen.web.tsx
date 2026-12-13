@@ -13,15 +13,6 @@ type FoodEntry = {
   calories?: number | null;
 };
 
-const links = [
-  { icon: "calendar-outline", label: "Food diary", route: "agenda" },
-  { icon: "stats-chart-outline", label: "Progress", route: "progress" },
-  { icon: "list-outline", label: "Meal plans", route: "plans" },
-  { icon: "notifications-outline", label: "Reminders", route: "reminders" },
-  { icon: "barcode-outline", label: "Scan barcode", route: "ScanScreen" },
-  { icon: "person-outline", label: "Profile", route: "profile" },
-] as const;
-
 const numberFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
 
 export default function LandingScreen() {
@@ -61,24 +52,7 @@ export default function LandingScreen() {
   const addFood = () => navigation.navigate("agenda", { add: true });
 
   return (
-    <div className="tracker-dashboard">
-      <aside className="tracker-dashboard__rail">
-        <div className="tracker-dashboard__brand">
-          <span><Ionicons name="leaf-outline" size={21} color="#FFFFFF" /></span>
-          Trackerly
-        </div>
-        <nav aria-label="Trackerly">
-          <span className="tracker-dashboard__current" aria-current="page">
-            <Ionicons name="grid-outline" size={19} color="#FFFFFF" /> Today
-          </span>
-          {links.map(({ icon, label, route }) => (
-            <button key={route} type="button" onClick={() => navigation.navigate(route)}>
-              <Ionicons name={icon} size={19} color="#FFFFFF" /> {label}
-            </button>
-          ))}
-        </nav>
-      </aside>
-
+    <div className="tracker-dashboard tracker-dashboard--page">
       <main className="tracker-dashboard__main">
         <header className="tracker-dashboard__header">
           <div>
