@@ -29,6 +29,36 @@ private struct ParsedMealInput {
 
   @Guide(description: "Estimate grams of total fat in the stated portion.")
   var fats: Double
+
+  @Guide(description: "Estimate grams of total dietary fiber in the stated portion.")
+  var fiber: Double
+
+  @Guide(description: "Estimate grams of total sugars in the stated portion; do not split added versus natural sugar.")
+  var sugar: Double
+
+  @Guide(description: "Estimate grams of saturated fat in the stated portion.")
+  var saturatedFat: Double
+
+  @Guide(description: "Estimate grams of trans fat in the stated portion.")
+  var transFat: Double
+
+  @Guide(description: "Estimate milligrams of cholesterol in the stated portion.")
+  var cholesterol: Double
+
+  @Guide(description: "Estimate milligrams of sodium in the stated portion.")
+  var sodium: Double
+
+  @Guide(description: "Estimate milligrams of calcium in the stated portion.")
+  var calcium: Double
+
+  @Guide(description: "Estimate milligrams of iron in the stated portion.")
+  var iron: Double
+
+  @Guide(description: "Estimate milligrams of potassium in the stated portion.")
+  var potassium: Double
+
+  @Guide(description: "Estimate milligrams of vitamin C in the stated portion.")
+  var vitaminC: Double
 }
 #endif
 
@@ -70,7 +100,8 @@ public class TrackerlyFoodParserModule: Module {
           Preserve the person's food choices, preparation, brand, restaurant, and additions. Never invent a food or portion.
           If the person lists several components of one meal, include them all in foodName and estimate the combined nutrition.
           If no portion is stated, use 1 serving and estimate nutrition for a typical single serving. All nutrition values
-          are estimates, not label facts. Return nonnegative numeric amounts for calories, carbohydrates, proteins, and fats.
+          are estimates, not label facts. Return nonnegative numeric amounts for calories, macros, fiber, total sugar,
+          saturated/trans fat, cholesterol, sodium, calcium, iron, potassium, and vitamin C. Do not invent allergens.
           """)
         let response = try await session.respond(to: input, generating: ParsedMealInput.self)
         let parsed = response.content
@@ -83,6 +114,16 @@ public class TrackerlyFoodParserModule: Module {
           "carbohydrates": parsed.carbohydrates,
           "proteins": parsed.proteins,
           "fats": parsed.fats,
+          "fiber_g": parsed.fiber,
+          "sugar_g": parsed.sugar,
+          "saturated_fat_g": parsed.saturatedFat,
+          "trans_fat_g": parsed.transFat,
+          "cholesterol_mg": parsed.cholesterol,
+          "sodium_mg": parsed.sodium,
+          "calcium_mg": parsed.calcium,
+          "iron_mg": parsed.iron,
+          "potassium_mg": parsed.potassium,
+          "vitamin_c_mg": parsed.vitaminC,
         ]
       }
       #endif

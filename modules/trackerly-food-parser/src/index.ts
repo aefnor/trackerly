@@ -10,6 +10,16 @@ export type ParsedMeal = {
     carbohydrates: number;
     proteins: number;
     fats: number;
+    fiber_g: number;
+    sugar_g: number;
+    saturated_fat_g: number;
+    trans_fat_g: number;
+    cholesterol_mg: number;
+    sodium_mg: number;
+    calcium_mg: number;
+    iron_mg: number;
+    potassium_mg: number;
+    vitamin_c_mg: number;
   };
 };
 
@@ -24,6 +34,16 @@ type TrackerlyFoodParserModule = {
     carbohydrates: number;
     proteins: number;
     fats: number;
+    fiber_g: number;
+    sugar_g: number;
+    saturated_fat_g: number;
+    trans_fat_g: number;
+    cholesterol_mg: number;
+    sodium_mg: number;
+    calcium_mg: number;
+    iron_mg: number;
+    potassium_mg: number;
+    vitamin_c_mg: number;
   }>;
 };
 
@@ -56,6 +76,16 @@ export async function parseMealOnDevice(sentence: string): Promise<ParsedMeal | 
       carbohydrates: numeric(result.carbohydrates),
       proteins: numeric(result.proteins),
       fats: numeric(result.fats),
+      fiber_g: numeric(result.fiber_g),
+      sugar_g: numeric(result.sugar_g),
+      saturated_fat_g: numeric(result.saturated_fat_g),
+      trans_fat_g: numeric(result.trans_fat_g),
+      cholesterol_mg: numeric(result.cholesterol_mg),
+      sodium_mg: numeric(result.sodium_mg),
+      calcium_mg: numeric(result.calcium_mg),
+      iron_mg: numeric(result.iron_mg),
+      potassium_mg: numeric(result.potassium_mg),
+      vitamin_c_mg: numeric(result.vitamin_c_mg),
     },
   };
 }
