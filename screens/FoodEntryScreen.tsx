@@ -36,6 +36,12 @@ import { type Meal } from "@/types/diary";
 
 const { width } = Dimensions.get("window");
 
+type NutritionComparisonSummary = {
+  total_comparisons: number;
+  average_match_percent: number | null;
+  usda_selected_count: number;
+};
+
 export default function FoodEntryScreen() {
   const { params } = useRoute<RouteProp<{ "food-entry": { meal?: Meal; date?: string; mode?: "scan" | "describe" } }, "food-entry">>();
   const navigation = useNavigation();
@@ -64,10 +70,13 @@ export default function FoodEntryScreen() {
   const [date, setDate] = useState(params?.date ? new Date(params.date) : new Date());
   const [foodSentence, setFoodSentence] = useState("");
   const [voiceEnabled, setVoiceEnabled] = useState(false);
+  const [comparisonSummary, setComparisonSummary] = useState<NutritionComparisonSummary | null>(null);
   useEffect(() => {
     const controller = new AbortController();
     api.get<{ voice_enabled: boolean }>("/photo-estimates/status", { signal: controller.signal })
       .then(({ data }) => setVoiceEnabled(data.voice_enabled), () => {});
+    api.get<NutritionComparisonSummary>("/nutrition-comparisons/summary/", { signal: controller.signal })
+      .then(({ data }) => setComparisonSummary(data), () => {});
     return () => controller.abort();
   }, []);
   const [isLoading, setIsLoading] = useState(false);
@@ -233,18 +242,14 @@ export default function FoodEntryScreen() {
     setSaturatedFats(response.fats?.saturated_fats || "");
     setTransFats(response.fats?.trans_fats || "");
     setFiber(response.fiber_content || "");
-    setSugar(
-      `${response.sugar?.added || ""} (added), ${
-        response.sugar?.natural || ""
-      } (natural)`
-    );
+    const sugarValue = response.sugar?.total
+      || [response.sugar?.added, response.sugar?.natural].filter(Boolean).join(" total, ");
+    setSugar(sugarValue ? String(sugarValue) : "");
     setCholesterol(response.cholesterol || "");
     setSodium(response.sodium || "");
-    setVitamins(
-      `Vitamin A: ${response.micronutrients?.vitamin_a || ""}, Vitamin C: ${
-        response.micronutrients?.vitamin_c || ""
-      }`
-    );
+    setVitamins(Object.entries(response.micronutrients || {})
+      .map(([name, value]) => `${name.replace(/_/g, " ")}: ${value}`)
+      .join(", "));
     setAllergens(response.common_allergens?.join(", ") || "");
     setDietaryTags(response.dietary_tags?.join(", ") || "");
     setCustomRecipes(
@@ -319,6 +324,7 @@ export default function FoodEntryScreen() {
         : foodSentence;
       const res = await api.post("/analyze-food-sentence/", {
         sentence: onDeviceMeal ? `I had ${normalizedMeal}` : normalizedMeal,
+        ...(onDeviceMeal ? { nutrition_estimate: onDeviceMeal.nutritionEstimate } : {}),
       });
       console.log(res.data.food_name_list_response);
       const data = onDeviceMeal
@@ -333,9 +339,12 @@ export default function FoodEntryScreen() {
           }
         : res.data.food_name_list_response;
       handleApiResponse(data);
-      revealParsedFood(onDeviceMeal
-        ? "Parsed on this iPhone. Review the food and nutrition below."
-        : "Meal details are ready below. Review them before saving.");
+      const matchNotice = data.nutrition_decision
+        ? ` ${data.nutrition_decision}`
+        : data.user_notes ? ` ${data.user_notes}` : "";
+      revealParsedFood(`${onDeviceMeal ? "Food and nutrition estimated on this iPhone." : "Meal details are ready."}${matchNotice} Review before saving.`);
+      api.get<NutritionComparisonSummary>("/nutrition-comparisons/summary/")
+        .then(({ data: summary }) => setComparisonSummary(summary), () => {});
     } catch (error) {
       console.error("Error parsing food sentence:", error);
       if (onDeviceMeal) {
@@ -517,7 +526,12 @@ export default function FoodEntryScreen() {
               </View>
               {Platform.OS === "ios" && (
                 <Text style={styles.pageSubtitle}>
-                  Apple Intelligence parses your meal on supported devices. Nutrition values are estimates for you to review.
+                  Apple Intelligence estimates your meal and portion on supported devices. Trackerly compares calories and macros with USDA and fills the form for review.
+                </Text>
+              )}
+              {comparisonSummary && comparisonSummary.total_comparisons > 0 && (
+                <Text style={styles.comparisonSummary}>
+                  Estimate checks: {comparisonSummary.total_comparisons} · average match {comparisonSummary.average_match_percent ?? "—"}% · USDA selected {comparisonSummary.usda_selected_count} times
                 </Text>
               )}
               <TextInput
@@ -1499,6 +1513,12 @@ const styles = StyleSheet.create({
   parseNotice: {
     color: "#176345",
     fontWeight: "700",
+  },
+  comparisonSummary: {
+    color: "#526A60",
+    fontSize: 12,
+    lineHeight: 17,
+    marginBottom: 10,
   },
   aiHeader: {
     flexDirection: "row",
