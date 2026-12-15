@@ -247,7 +247,11 @@ export default function FoodEntryScreen() {
     setSugar(sugarValue ? String(sugarValue) : "");
     setCholesterol(response.cholesterol || "");
     setSodium(response.sodium || "");
-    setVitamins(Object.entries(response.micronutrients || {})
+    const micronutrients = Object.entries(response.micronutrients || {});
+    setVitamins(micronutrients.filter(([name]) => name.startsWith("vitamin_"))
+      .map(([name, value]) => `${name.replace(/_/g, " ")}: ${value}`)
+      .join(", "));
+    setMinerals(micronutrients.filter(([name]) => !name.startsWith("vitamin_"))
       .map(([name, value]) => `${name.replace(/_/g, " ")}: ${value}`)
       .join(", "));
     setAllergens(response.common_allergens?.join(", ") || "");
